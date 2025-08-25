@@ -1,11 +1,13 @@
-use std::fs::{OpenOptions, File};
-use std::io::{BufWriter, Write, BufReader, Read};
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::sync::Mutex;
 
-#[derive(Clone, bincode::Encode, bincode::Decode)]
-struct User {
-    name: String,
-    password: String,
+use bincode::{Decode, Encode};
+use serde::{Deserialize, Serialize};
+#[derive(Clone, Encode, Decode, Serialize, Deserialize)]
+pub struct User {
+    pub name: String,
+    pub password: String,
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -37,7 +39,9 @@ where
     Ok(())
 }
 
-pub fn get_user_by_username(name: impl Into<String>) -> Result<Option<User>, Box<dyn std::error::Error>> {
+pub fn get_user_by_username(
+    name: impl Into<String>,
+) -> Result<Option<User>, Box<dyn std::error::Error>> {
     let into_name = name.into();
     let users = query_database(|user| user.name == into_name)?;
     // we take first as usernames will be unique
@@ -68,7 +72,10 @@ where
             break; // reached invalid data
         }
 
-        if let Ok(decoded) = bincode::decode_from_slice::<User, bincode::config::Configuration>(&data, bincode::config::standard()) {
+        if let Ok(decoded) = bincode::decode_from_slice::<User, bincode::config::Configuration>(
+            &data,
+            bincode::config::standard(),
+        ) {
             let user = decoded.0;
             if query(&user) {
                 matches.push(user);
