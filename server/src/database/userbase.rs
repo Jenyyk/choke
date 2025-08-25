@@ -55,7 +55,20 @@ fn query_database<F>(query: F) -> Result<Vec<User>, Box<dyn std::error::Error>>
 where
     F: Fn(&User) -> bool,
 {
-    let database_file = File::open(DATABASE_PATH)?;
+    let database_file = match File::open(DATABASE_PATH) {
+        Ok(file) => file,
+        Err(e) => match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                let _write_lock = LOCK.lock();
+                // first create it (forced write mode)
+                std::fs::File::create(DATABASE_PATH)?;
+                // then open in read-only
+                File::open(DATABASE_PATH)?
+            }
+            _ => return Err(e.into()),
+        }
+    };
+
     let mut reader = BufReader::new(database_file);
     let mut matches = Vec::new();
 
