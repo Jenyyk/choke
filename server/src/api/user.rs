@@ -6,7 +6,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
     cfg.service(
         web::scope("/user")
             .service(web::resource("/login").route(web::post().to(login)))
-            .service(web::resource("/register").route(web::post().to(register)))
+            .service(web::resource("/register").route(web::post().to(register))),
     );
 }
 
@@ -19,7 +19,9 @@ async fn register(data: web::Json<userbase::User>) -> impl Responder {
         Err(e) => HttpResponse::InternalServerError().body(format!("Database query error: {e:?}")),
         Ok(None) => match userbase::add_user(name, password) {
             Ok(_) => HttpResponse::Created().body("User created"),
-            Err(e) => HttpResponse::InternalServerError().body(format!("Database write error: {e:?}")),
+            Err(e) => {
+                HttpResponse::InternalServerError().body(format!("Database write error: {e:?}"))
+            }
         },
     }
 }

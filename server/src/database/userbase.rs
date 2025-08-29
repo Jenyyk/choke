@@ -66,7 +66,7 @@ where
                 File::open(DATABASE_PATH)?
             }
             _ => return Err(e.into()),
-        }
+        },
     };
 
     let mut reader = BufReader::new(database_file);
