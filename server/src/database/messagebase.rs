@@ -63,6 +63,8 @@ pub fn read_10_messages(
         .write(false)
         .open(format!("{DATABASE_BASE_PATH}{channel_name}"))?;
 
+    channel_file.seek(SeekFrom::End(0))?;
+
     for _ in 0..message_offset {
         let _ = read_message(&channel_name, &mut channel_file);
     }
@@ -88,7 +90,7 @@ fn read_message(
     let channel_name = channel_name.into();
     let lock = get_lock_obj(&channel_name)?;
 
-    let _read_lock = lock.read();
+    let read_lock = lock.read();
     let mut len_buf = [0u8; 4];
     file.seek(SeekFrom::Current(-4))?;
     file.read_exact(&mut len_buf)?;
@@ -98,6 +100,7 @@ fn read_message(
     file.seek(SeekFrom::Current(-4 - (len as i64)))?;
     file.read_exact(&mut data)?;
     file.seek(SeekFrom::Current(-(len as i64)))?;
+    drop(read_lock);
 
     match bincode::decode_from_slice::<Message, bincode::config::Configuration>(
         &data,
