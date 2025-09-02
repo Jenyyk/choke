@@ -53,6 +53,9 @@ where
     Ok(())
 }
 
+/// returns messages in reverse order, oldest = first
+///
+/// `message_offset` is how many messages to skip into the past
 pub fn read_10_messages(
     channel_name: impl Into<String>,
     message_offset: u32,
@@ -61,7 +64,7 @@ pub fn read_10_messages(
     let mut channel_file = OpenOptions::new()
         .read(true)
         .write(false)
-        .open(format!("{DATABASE_BASE_PATH}{channel_name}"))?;
+        .open(format!("./{DATABASE_BASE_PATH}{channel_name}"))?;
 
     channel_file.seek(SeekFrom::End(0))?;
 
@@ -100,6 +103,7 @@ fn read_message(
     file.seek(SeekFrom::Current(-4 - (len as i64)))?;
     file.read_exact(&mut data)?;
     file.seek(SeekFrom::Current(-(len as i64)))?;
+    file.flush()?;
     drop(read_lock);
 
     match bincode::decode_from_slice::<Message, bincode::config::Configuration>(
@@ -111,8 +115,29 @@ fn read_message(
     }
 }
 
+pub fn get_channels() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    Ok(LOCK_MAP.lock()?.keys().cloned().collect())
+}
+
+pub fn create_channel(channel_name: impl Into<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let channel_name = channel_name.into();
+
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .open(format!("./{DATABASE_BASE_PATH}{channel_name}"))?
+        .flush()?;
+
+    let mut map = LOCK_MAP.lock()?;
+    map.insert(channel_name, Arc::new(RwLock::new(())));
+    Ok(())
+}
+
 fn populate_lockmap(map: &mut HashMap<String, Arc<RwLock<()>>>) {
-    for file in std::fs::read_dir(DATABASE_BASE_PATH).unwrap() {
+    for file in std::fs::read_dir(format!("./{DATABASE_BASE_PATH}")).unwrap() {
+        if file.is_err() {
+            continue;
+        }
         let file_name = file.unwrap().file_name().to_string_lossy().into_owned();
         map.insert(file_name, Arc::new(RwLock::new(())));
     }
@@ -130,4 +155,53 @@ fn get_lock_obj(
         }
     };
     Ok(lock)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_test() {
+        // prep
+        let mut channels = vec!["test_channel1", "test_channel2", "test_channel3"];
+        for ch in channels.clone() {
+            let _ = std::fs::remove_file(format!("./{DATABASE_BASE_PATH}{ch}"));
+        }
+
+        for ch in channels.clone() {
+            create_channel(ch).unwrap();
+        }
+
+        assert_eq!(get_channels().unwrap().sort(), channels.sort());
+
+        for ch in &channels {
+            std::fs::read(format!("./{DATABASE_BASE_PATH}/{ch}")).unwrap();
+        }
+    }
+
+    #[test]
+    fn message_test() {
+        let _ = std::fs::remove_file(format!("./{DATABASE_BASE_PATH}/test_channel")).unwrap();
+
+        create_channel("test_channel").unwrap();
+
+        post_message("test_channel", "message1", "author1").unwrap();
+        post_message("test_channel", "message2", "author2").unwrap();
+        post_message("test_channel", "message3", "author3").unwrap();
+
+        let messages = read_10_messages("test_channel", 0).unwrap();
+
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0].text, "message3");
+        assert_eq!(messages[1].text, "message2");
+        assert_eq!(messages[2].text, "message1");
+        assert_eq!(messages[0].author_name, "author3");
+        assert_eq!(messages[1].author_name, "author2");
+        assert_eq!(messages[2].author_name, "author1");
+
+        let messages2 = read_10_messages("test_channel", 2).unwrap();
+
+        assert_eq!(messages2.len(), 1);
+    }
 }
