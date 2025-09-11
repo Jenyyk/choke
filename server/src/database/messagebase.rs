@@ -1,4 +1,5 @@
 use bincode::{Decode, Encode};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Read, Write};
@@ -13,7 +14,7 @@ static LOCK_MAP: LazyLock<Mutex<HashMap<String, Arc<RwLock<()>>>>> = LazyLock::n
     Mutex::new(map)
 });
 
-#[derive(Encode, Decode)]
+#[derive(Serialize, Deserialize, Encode, Decode)]
 pub struct Message {
     author_name: String,
     text: String,

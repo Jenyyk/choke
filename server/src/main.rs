@@ -21,6 +21,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(logged_in_state.clone())
             .service(online_check)
             .configure(api::user::config)
+            .configure(api::message::config)
     })
     .bind(("127.0.0.1", 8080))?
     .run()
